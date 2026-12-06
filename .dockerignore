@@ -1,0 +1,9 @@
+**/node_modules
+**/build
+**/.gradle
+**/__pycache__
+**/.pytest_cache
+**/.venv
+**/dist
+.git
+docs

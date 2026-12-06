@@ -1,0 +1,316 @@
+name: rootwise
+
+# Memory budget is sized for a 7 GB WSL2 VM. Raise WSL memory (.wslconfig) before
+# switching LLM_MODEL to a 7B model.
+
+x-demo-service: &demo-service
+  build:
+    context: .
+    dockerfile: services/demo-service/Dockerfile
+    target: runtime
+  image: rootwise/demo-service:local
+  restart: unless-stopped
+  mem_limit: 320m
+  depends_on:
+    loki:
+      condition: service_started
+  healthcheck:
+    test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080'"]
+    interval: 10s
+    timeout: 3s
+    retries: 30
+
+x-demo-env: &demo-env
+  JAVA_TOOL_OPTIONS: "-Xmx160m -Xss512k -XX:+UseSerialGC -XX:TieredStopAtLevel=1"
+  ADMIN_TOKEN: ${ADMIN_TOKEN:-demo-admin-token}
+  LOKI_URL: http://loki:3100/loki/api/v1/push
+
+services:
+  # ---------------------------------------------------------------- data
+  postgres:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: rootwise
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-rootwise}
+      POSTGRES_DB: rootwise
+      INCIDENT_DB_PASSWORD: ${INCIDENT_DB_PASSWORD:-incident_svc}
+      AI_DB_PASSWORD: ${AI_DB_PASSWORD:-ai_svc}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/init.sh:/docker-entrypoint-initdb.d/01-init.sh:ro
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rootwise -d rootwise"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  # Redis 8 (used under its AGPLv3 option, unmodified): event streams, report cache,
+  # notification ledger and in-app feed. volatile-lru evicts only keys with a TTL
+  # (cache, ledger), never the event streams. See ADR-008.
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "48mb", "--maxmemory-policy", "volatile-lru"]
+    volumes:
+      - redisdata:/data
+    mem_limit: 64m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  # RabbitMQ (MPL-2.0): notification fan-out with routing, delayed retry and a parking lot.
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-rootwise}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-rootwise}
+    volumes:
+      - ./infra/rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
+      - ./infra/rabbitmq/20-rootwise.conf:/etc/rabbitmq/conf.d/20-rootwise.conf:ro
+      - rabbitdata:/var/lib/rabbitmq
+    hostname: rabbitmq  # the node name, and so the data directory, must not change between restarts
+    ports:
+      - "127.0.0.1:15672:15672"
+    mem_limit: 320m
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+
+  # Mailpit (MIT): SMTP sink with a web inbox, so email notifications are visible locally.
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    environment:
+      MP_MAX_MESSAGES: "500"
+    ports:
+      - "127.0.0.1:8025:8025"
+    mem_limit: 64m
+
+  # ---------------------------------------------------------------- LLM
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    environment:
+      OLLAMA_KEEP_ALIVE: 24h
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "2"
+    volumes:
+      - ollama:/root/.ollama
+    mem_limit: 4g
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  ollama-pull:
+    image: ollama/ollama:latest
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["/bin/sh", "-c", "ollama pull ${EMBED_MODEL:-nomic-embed-text} && ollama pull ${LLM_MODEL:-qwen2.5:3b}"]
+    restart: on-failure
+
+  # ---------------------------------------------------------------- observability
+  loki:
+    image: grafana/loki:3.5.0
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/loki.yml"]
+    volumes:
+      - ./infra/loki/loki.yml:/etc/loki/loki.yml:ro
+      - lokidata:/loki
+    mem_limit: 256m
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=2d
+    volumes:
+      - ./infra/prometheus:/etc/prometheus:ro
+    ports:
+      - "127.0.0.1:9090:9090"
+    mem_limit: 256m
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    restart: unless-stopped
+    command: ["--config.file=/etc/alertmanager/alertmanager.yml"]
+    volumes:
+      - ./infra/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    mem_limit: 64m
+
+  grafana:
+    image: grafana/grafana-oss:11.6.0
+    profiles: ["observability"]
+    restart: unless-stopped
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+    mem_limit: 200m
+
+  # ---------------------------------------------------------------- demo system (the thing that breaks)
+  checkout:
+    <<: *demo-service
+    environment:
+      <<: *demo-env
+      SERVICE_NAME: checkout
+      SERVICE_VERSION: 1.8.0
+
+  payment:
+    <<: *demo-service
+    environment:
+      <<: *demo-env
+      SERVICE_NAME: payment
+      SERVICE_VERSION: 2.3.0
+
+  inventory:
+    <<: *demo-service
+    environment:
+      <<: *demo-env
+      SERVICE_NAME: inventory
+      SERVICE_VERSION: 3.1.4
+
+  loadgen:
+    build:
+      context: services/loadgen
+    image: rootwise/loadgen:local
+    restart: unless-stopped
+    environment:
+      TARGET_URL: http://checkout:8080/api/checkout
+      RPS: ${LOAD_RPS:-8}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-demo-admin-token}
+      INCIDENT_API: http://incident-service:8080
+      RESPONDER_PASSWORD: ${RESPONDER_PASSWORD:-responder}
+    depends_on: [checkout]
+    mem_limit: 64m
+
+  # ---------------------------------------------------------------- Rootwise
+  incident-service:
+    build:
+      context: .
+      dockerfile: services/incident-service/Dockerfile
+      target: runtime
+    image: rootwise/incident-service:local
+    restart: unless-stopped
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx256m -Xss512k -XX:+UseSerialGC"
+      DB_PASSWORD: ${INCIDENT_DB_PASSWORD:-incident_svc}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-demo-admin-token}
+      ALERT_WEBHOOK_TOKEN: local-alert-token
+      VIEWER_PASSWORD: ${VIEWER_PASSWORD:-viewer}
+      RESPONDER_PASSWORD: ${RESPONDER_PASSWORD:-responder}
+      AI_SERVICE_PASSWORD: ${AI_SERVICE_PASSWORD:-ai-service-secret}
+      REDIS_HOST: redis
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:-rootwise}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-rootwise}
+      UI_BASE_URL: ${UI_BASE_URL:-http://localhost:8080}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8081:8080"
+    mem_limit: 448m
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080'"]
+      interval: 10s
+      timeout: 3s
+      retries: 30
+
+  ai-service:
+    build:
+      context: .
+      dockerfile: services/ai-service/Dockerfile
+      target: runtime
+    image: rootwise/ai-service:local
+    restart: unless-stopped
+    environment:
+      AI_DB_DSN: postgresql://ai_svc:${AI_DB_PASSWORD:-ai_svc}@postgres:5432/rootwise
+      REDIS_URL: redis://redis:6379/0
+      PROMETHEUS_URL: http://prometheus:9090
+      LOKI_URL: http://loki:3100
+      INCIDENT_API_URL: http://incident-service:8080
+      INCIDENT_API_PASSWORD: ${AI_SERVICE_PASSWORD:-ai-service-secret}
+      OLLAMA_URL: http://ollama:11434
+      LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
+      LLM_MODEL: ${LLM_MODEL:-qwen2.5:3b}
+      EMBED_MODEL: ${EMBED_MODEL:-nomic-embed-text}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      ANALYSIS_MODE: ${ANALYSIS_MODE:-llm}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      incident-service:
+        condition: service_started
+    mem_limit: 256m
+
+  notification-service:
+    build:
+      context: .
+      dockerfile: services/notification-service/Dockerfile
+      target: runtime
+    image: rootwise/notification-service:local
+    restart: unless-stopped
+    environment:
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-rootwise}:${RABBITMQ_PASSWORD:-rootwise}@rabbitmq:5672/
+      REDIS_URL: redis://redis:6379/0
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      MAIL_TO: ${MAIL_TO:-oncall@rootwise.local}
+      NOTIFY_RETRY_DELAY_MS: ${NOTIFY_RETRY_DELAY_MS:-15000}
+      NOTIFY_MAX_ATTEMPTS: ${NOTIFY_MAX_ATTEMPTS:-5}
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 30
+
+  web-ui:
+    build:
+      context: web-ui
+    image: rootwise/web-ui:local
+    restart: unless-stopped
+    depends_on: [incident-service, notification-service]
+    ports:
+      - "127.0.0.1:8080:80"
+    mem_limit: 32m
+
+volumes:
+  pgdata:
+  redisdata:
+  rabbitdata:
+  ollama:
+  lokidata:

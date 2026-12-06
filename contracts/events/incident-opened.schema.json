@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "IncidentOpened",
+  "description": "Published by incident-service on stream rootwise.incidents when a new incident is opened.",
+  "type": "object",
+  "required": ["eventId", "type", "occurredAt", "incidentId", "payload"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "type": { "const": "IncidentOpened" },
+    "occurredAt": { "type": "string" },
+    "incidentId": { "type": "string", "format": "uuid" },
+    "payload": {
+      "type": "object",
+      "required": ["title", "primaryService", "severity", "openedAt", "alerts"],
+      "properties": {
+        "title": { "type": "string" },
+        "primaryService": { "type": "string" },
+        "severity": { "type": "string" },
+        "openedAt": { "type": "string" },
+        "alerts": { "type": "array", "items": { "$ref": "#/$defs/alert" } }
+      }
+    }
+  },
+  "$defs": {
+    "alert": {
+      "type": "object",
+      "required": ["alertname", "service", "status", "startsAt"],
+      "properties": {
+        "alertname": { "type": "string" },
+        "service": { "type": "string" },
+        "severity": { "type": ["string", "null"] },
+        "summary": { "type": ["string", "null"] },
+        "status": { "enum": ["FIRING", "RESOLVED"] },
+        "startsAt": { "type": "string" },
+        "endsAt": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

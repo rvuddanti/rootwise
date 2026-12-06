@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AnalysisFailed",
+  "type": "object",
+  "required": ["eventId", "type", "occurredAt", "incidentId", "payload"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "type": { "const": "AnalysisFailed" },
+    "occurredAt": { "type": "string" },
+    "incidentId": { "type": "string", "format": "uuid" },
+    "payload": {
+      "type": "object",
+      "required": ["reason"],
+      "properties": { "reason": { "type": "string" } }
+    }
+  }
+}

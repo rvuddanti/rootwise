@@ -1,0 +1,80 @@
+asyncapi: 3.0.0
+info:
+  title: Rootwise events
+  version: 0.2.0
+  description: |
+    Events exchanged between incident-service (Java, system of record),
+    ai-service (Python, reasoning) and notification-service (Python, delivery).
+    Domain events travel on Redis Streams; each stream entry has a single field
+    `event` holding the JSON envelope. Notification requests travel on RabbitMQ
+    (topic exchange, routing key `<kind>.<severity>.<service>`). Consumers are
+    idempotent on `eventId`.
+servers:
+  redis:
+    host: redis:6379
+    protocol: redis
+  rabbitmq:
+    host: rabbitmq:5672
+    protocol: amqp
+    protocolVersion: 0.9.1
+channels:
+  incidents:
+    address: rootwise.incidents
+    servers: [{ $ref: '#/servers/redis' }]
+    messages:
+      IncidentOpened:
+        payload: { $ref: './events/incident-opened.schema.json' }
+      IncidentResolved:
+        payload: { $ref: './events/incident-resolved.schema.json' }
+  analysis:
+    address: rootwise.analysis
+    servers: [{ $ref: '#/servers/redis' }]
+    messages:
+      AgentStepRecorded:
+        payload: { $ref: './events/agent-step-recorded.schema.json' }
+      HypothesesProposed:
+        payload: { $ref: './events/hypotheses-proposed.schema.json' }
+      RemediationProposed:
+        payload: { $ref: './events/remediation-proposed.schema.json' }
+      PostmortemDrafted:
+        payload: { $ref: './events/postmortem-drafted.schema.json' }
+      AnalysisFailed:
+        payload: { $ref: './events/analysis-failed.schema.json' }
+  notifications:
+    address: '{kind}.{severity}.{service}'
+    servers: [{ $ref: '#/servers/rabbitmq' }]
+    parameters:
+      kind: { enum: [opened, approval_required, executed, failed, resolved, digest] }
+      severity: { enum: [critical, warning, info] }
+      service: { description: 'Service name, or `all` for the digest.' }
+    bindings:
+      amqp:
+        is: routingKey
+        exchange: { name: rootwise.notifications, type: topic, durable: true, vhost: / }
+    messages:
+      NotificationRequested:
+        payload: { $ref: './events/notification-requested.schema.json' }
+operations:
+  publishIncidents:
+    action: send
+    channel: { $ref: '#/channels/incidents' }
+    description: incident-service publishes via its transactional outbox.
+  consumeIncidents:
+    action: receive
+    channel: { $ref: '#/channels/incidents' }
+    description: ai-service consumer group `ai-service`.
+  publishAnalysis:
+    action: send
+    channel: { $ref: '#/channels/analysis' }
+  consumeAnalysis:
+    action: receive
+    channel: { $ref: '#/channels/analysis' }
+    description: incident-service consumer group `incident-service`.
+  publishNotifications:
+    action: send
+    channel: { $ref: '#/channels/notifications' }
+    description: incident-service, from the outbox (rows with an `amqp:` destination), with publisher confirms.
+  consumeNotifications:
+    action: receive
+    channel: { $ref: '#/channels/notifications' }
+    description: notification-service, queues `notify.email` and `notify.inapp` (manual ack, TTL retry, parking lot).

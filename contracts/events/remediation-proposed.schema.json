@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RemediationProposed",
+  "description": "Published by ai-service. A proposal only: incident-service validates it against its allowlist and requires human approval before executing anything.",
+  "type": "object",
+  "required": ["eventId", "type", "occurredAt", "incidentId", "payload"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "type": { "const": "RemediationProposed" },
+    "occurredAt": { "type": "string" },
+    "incidentId": { "type": "string", "format": "uuid" },
+    "payload": {
+      "type": "object",
+      "required": ["action", "targetService", "rationale"],
+      "properties": {
+        "action": { "enum": ["ROLLBACK", "RESTART", "SET_FLAG"] },
+        "targetService": { "type": "string" },
+        "parameter": { "type": ["string", "null"] },
+        "rationale": { "type": "string" }
+      }
+    }
+  }
+}

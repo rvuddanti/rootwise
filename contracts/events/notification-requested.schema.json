@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "NotificationRequested",
+  "description": "Published by incident-service (via its outbox) to the RabbitMQ topic exchange rootwise.notifications with routing key <kind>.<severity>.<service>. notification-service delivers it to every channel whose queue binding matches.",
+  "type": "object",
+  "required": ["eventId", "type", "occurredAt", "incidentId", "payload"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "type": { "const": "NotificationRequested" },
+    "occurredAt": { "type": "string" },
+    "incidentId": { "type": ["string", "null"], "format": "uuid", "description": "null for digests" },
+    "payload": {
+      "type": "object",
+      "required": ["kind", "severity", "service", "title", "message", "url", "facts"],
+      "properties": {
+        "kind": { "enum": ["opened", "approval_required", "executed", "failed", "resolved", "digest"] },
+        "severity": { "enum": ["critical", "warning", "info"] },
+        "service": { "type": "string", "pattern": "^[a-z0-9-]+$", "description": "'all' for digests" },
+        "title": { "type": "string", "maxLength": 200 },
+        "message": { "type": "string" },
+        "url": { "type": "string" },
+        "facts": { "type": "object", "additionalProperties": { "type": ["string", "number", "null"] } }
+      },
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,0 +1,36 @@
+groups:
+  - name: demo-system
+    rules:
+      # `and on (application) uptime > 120s` suppresses JVM warm-up (cold JIT) latency right after
+      # a container starts, which otherwise opens a false-positive incident on every restart.
+      - alert: HighLatencyP99
+        expr: |
+          (
+            histogram_quantile(0.99,
+              sum by (le, application) (
+                rate(http_server_requests_seconds_bucket{application=~"checkout|payment|inventory", uri!~"/actuator.*|/admin.*"}[1m])
+              )
+            ) > 1
+          )
+          and on (application) (time() - process_start_time_seconds{application=~"checkout|payment|inventory"}) > 120
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "p99 latency above 1s on {{ $labels.application }}"
+
+      - alert: HighErrorRate
+        expr: |
+          (
+            (
+              sum by (application) (rate(http_server_requests_seconds_count{application=~"checkout|payment|inventory", status=~"5..", uri!~"/actuator.*|/admin.*"}[1m]))
+              /
+              sum by (application) (rate(http_server_requests_seconds_count{application=~"checkout|payment|inventory", uri!~"/actuator.*|/admin.*"}[1m]))
+            ) > 0.05
+          )
+          and on (application) (time() - process_start_time_seconds{application=~"checkout|payment|inventory"}) > 120
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "5xx error rate above 5% on {{ $labels.application }}"

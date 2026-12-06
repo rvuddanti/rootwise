@@ -1,0 +1,11 @@
+.env
+**/build/
+**/.gradle/
+**/node_modules/
+**/dist/
+**/__pycache__/
+**/.pytest_cache/
+**/.venv/
+# Scratch eval outputs; the published report in docs/ is kept.
+eval-report.*
+!docs/eval-report.md

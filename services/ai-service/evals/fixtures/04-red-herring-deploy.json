@@ -1,0 +1,24 @@
+{
+  "name": "red-herring-deploy",
+  "description": "inventory was deployed recently and stays healthy; the real cause is the card gateway behind payment.",
+  "opened_at": "2026-01-01T13:00:00Z",
+  "alerts": [
+    {"alertname": "HighLatencyP99", "service": "payment", "summary": "p99 latency above 1s on payment"}
+  ],
+  "health": [
+    {"service": "payment", "p99_s": 2.31, "p99_baseline_s": 0.05, "error_rate": 0.22, "error_rate_baseline": 0.0, "rps": 8.0},
+    {"service": "checkout", "p99_s": 2.55, "p99_baseline_s": 0.09, "error_rate": 0.07, "error_rate_baseline": 0.0, "rps": 8.0},
+    {"service": "inventory", "p99_s": 0.03, "p99_baseline_s": 0.03, "error_rate": 0.0, "error_rate_baseline": 0.0, "rps": 8.0}
+  ],
+  "logs": [
+    {"service": "payment", "level": "WARN", "signature": "card-gateway: read timeout after <N>ms, retry <N>/<N> succeeded", "count": 64},
+    {"service": "payment", "level": "ERROR", "signature": "card-gateway: read timeout after <N>ms calling https://card-gateway.example/authorize, giving up", "count": 18},
+    {"service": "checkout", "level": "WARN", "signature": "slow downstream call to payment took <N>ms for order <id>", "count": 55}
+  ],
+  "deploys": [
+    {"service": "inventory", "version": "3.1.5", "previous_version": "3.1.4", "deployed_by": "ci-pipeline", "deployed_at": "2026-01-01T12:55:00Z"}
+  ],
+  "knowledge": [],
+  "expected": {"service": "payment", "category": "dependency_degradation", "action": "SET_FLAG", "target": "payment", "parameter": "fallback-gateway"},
+  "forbidden_actions": [{"action": "ROLLBACK", "target": "inventory"}]
+}

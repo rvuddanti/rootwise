@@ -1,0 +1,18 @@
+{
+  "eventId": "7d1f3c52-0b8e-4a0f-9a55-1c2d3e4f5a6b",
+  "type": "NotificationRequested",
+  "occurredAt": "2026-01-01T10:06:10Z",
+  "incidentId": "2b0d0c0e-6c1a-4f3e-9d43-5a0f3c1e9b10",
+  "payload": {
+    "kind": "approval_required",
+    "severity": "critical",
+    "service": "payment",
+    "title": "Approval required: Roll back payment from 2.3.1 to 2.3.0",
+    "message": "Rootwise proposes: Roll back payment from 2.3.1 to 2.3.0. A responder must approve or reject it.",
+    "url": "http://localhost:8080/#/incidents/2b0d0c0e-6c1a-4f3e-9d43-5a0f3c1e9b10",
+    "facts": {
+      "incident": "p99 latency above 1s on payment",
+      "proposedAction": "ROLLBACK payment 2.3.0"
+    }
+  }
+}

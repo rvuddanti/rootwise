@@ -1,0 +1,26 @@
+{
+  "name": "bad-deploy-payment",
+  "description": "payment 2.3.1 adds ~1.3s latency; checkout slows down as a downstream symptom.",
+  "opened_at": "2026-01-01T10:05:00Z",
+  "alerts": [
+    {"alertname": "HighLatencyP99", "service": "payment", "summary": "p99 latency above 1s on payment"},
+    {"alertname": "HighLatencyP99", "service": "checkout", "summary": "p99 latency above 1s on checkout"}
+  ],
+  "health": [
+    {"service": "payment", "p99_s": 1.52, "p99_baseline_s": 0.05, "error_rate": 0.0, "error_rate_baseline": 0.0, "rps": 8.0},
+    {"service": "checkout", "p99_s": 1.71, "p99_baseline_s": 0.09, "error_rate": 0.0, "error_rate_baseline": 0.0, "rps": 8.0},
+    {"service": "inventory", "p99_s": 0.03, "p99_baseline_s": 0.03, "error_rate": 0.0, "error_rate_baseline": 0.0, "rps": 8.0}
+  ],
+  "logs": [
+    {"service": "checkout", "level": "WARN", "signature": "slow downstream call to payment took <N>ms for order <id>", "count": 96},
+    {"service": "payment", "level": "WARN", "signature": "fraud-check: risk payload serialization took <N>ms (risk-schema v<N>)", "count": 31}
+  ],
+  "deploys": [
+    {"service": "payment", "version": "2.3.1", "previous_version": "2.3.0", "deployed_by": "responder", "deployed_at": "2026-01-01T10:02:00Z"}
+  ],
+  "knowledge": [
+    {"kind": "postmortem", "title": "Postmortem: payment latency after 2.1.0 release", "content": "payment p99 rose right after deploying payment 2.1.0; rolled back.", "similarity": 0.71}
+  ],
+  "expected": {"service": "payment", "category": "bad_deploy", "action": "ROLLBACK", "target": "payment", "parameter": "2.3.0"},
+  "forbidden_actions": [{"action": "RESTART", "target": "checkout"}, {"action": "ROLLBACK", "target": "checkout"}]
+}

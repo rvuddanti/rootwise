@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AgentStepRecorded",
+  "description": "Published by ai-service on stream rootwise.analysis for every analysis step transition.",
+  "type": "object",
+  "required": ["eventId", "type", "occurredAt", "incidentId", "payload"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "type": { "const": "AgentStepRecorded" },
+    "occurredAt": { "type": "string" },
+    "incidentId": { "type": "string", "format": "uuid" },
+    "payload": {
+      "type": "object",
+      "required": ["step", "status", "summary"],
+      "properties": {
+        "step": { "type": "string" },
+        "status": { "enum": ["started", "completed", "failed"] },
+        "summary": { "type": "string" },
+        "durationMs": { "type": ["integer", "null"] }
+      }
+    }
+  }
+}

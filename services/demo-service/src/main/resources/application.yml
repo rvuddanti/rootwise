@@ -1,0 +1,32 @@
+server:
+  port: 8080
+  shutdown: immediate
+
+spring:
+  application:
+    name: ${SERVICE_NAME:demo}
+  threads:
+    virtual:
+      enabled: true
+  main:
+    banner-mode: off
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  metrics:
+    tags:
+      application: ${SERVICE_NAME:demo}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+      maximum-expected-value:
+        http.server.requests: 10s
+
+demo:
+  service-name: ${SERVICE_NAME:demo}
+  version: ${SERVICE_VERSION:1.0.0}
+  admin-token: ${ADMIN_TOKEN:demo-admin-token}
+  peer-url-template: "http://%s:8080"

@@ -1,0 +1,12 @@
+{
+  "eventId": "0f6f1d2a-0f42-4c37-8c4e-2b9e7a6d5c31",
+  "type": "RemediationProposed",
+  "occurredAt": "2026-01-01T10:02:31.600Z",
+  "incidentId": "2b0d0c0e-6c1a-4f3e-9d43-5a0f3c1e9b10",
+  "payload": {
+    "action": "ROLLBACK",
+    "targetService": "payment",
+    "parameter": "2.3.0",
+    "rationale": "Latency started right after payment 2.3.1 was deployed."
+  }
+}

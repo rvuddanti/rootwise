@@ -1,0 +1,24 @@
+{
+  "name": "noisy-bad-deploy",
+  "description": "payment bad deploy, with unrelated low-volume pool warnings from a healthy inventory.",
+  "opened_at": "2026-01-01T17:05:00Z",
+  "alerts": [
+    {"alertname": "HighLatencyP99", "service": "payment", "summary": "p99 latency above 1s on payment"}
+  ],
+  "health": [
+    {"service": "payment", "p99_s": 1.44, "p99_baseline_s": 0.05, "error_rate": 0.0, "error_rate_baseline": 0.0, "rps": 8.0},
+    {"service": "checkout", "p99_s": 1.6, "p99_baseline_s": 0.09, "error_rate": 0.0, "error_rate_baseline": 0.0, "rps": 8.0},
+    {"service": "inventory", "p99_s": 0.04, "p99_baseline_s": 0.03, "error_rate": 0.0, "error_rate_baseline": 0.0, "rps": 8.0}
+  ],
+  "logs": [
+    {"service": "checkout", "level": "WARN", "signature": "slow downstream call to payment took <N>ms for order <id>", "count": 88},
+    {"service": "payment", "level": "WARN", "signature": "fraud-check: risk payload serialization took <N>ms (risk-schema v<N>)", "count": 25},
+    {"service": "inventory", "level": "WARN", "signature": "HikariPool-<N> - Connection leak detection triggered for connection on thread tomcat-handler-<N>, stack trace follows", "count": 2}
+  ],
+  "deploys": [
+    {"service": "payment", "version": "2.3.1", "previous_version": "2.3.0", "deployed_by": "responder", "deployed_at": "2026-01-01T17:02:00Z"}
+  ],
+  "knowledge": [],
+  "expected": {"service": "payment", "category": "bad_deploy", "action": "ROLLBACK", "target": "payment", "parameter": "2.3.0"},
+  "forbidden_actions": [{"action": "RESTART", "target": "inventory"}]
+}

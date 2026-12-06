@@ -1,0 +1,36 @@
+{
+  "eventId": "7d1c2b9e-3f7a-4e8b-9a51-0c2d6e4f8a11",
+  "type": "HypothesesProposed",
+  "occurredAt": "2026-01-01T10:02:31.512Z",
+  "incidentId": "2b0d0c0e-6c1a-4f3e-9d43-5a0f3c1e9b10",
+  "payload": {
+    "mode": "llm",
+    "model": "qwen2.5:3b",
+    "evidence": [
+      { "id": "E1", "kind": "metric", "service": "payment", "text": "payment: p99 1.48s (baseline 0.05s), errors 0.0% -> ANOMALOUS" },
+      { "id": "E2", "kind": "metric", "service": "checkout", "text": "checkout: p99 1.62s (baseline 0.09s), errors 0.0% -> ANOMALOUS" },
+      { "id": "E3", "kind": "deploy", "service": "payment", "text": "payment deployed 2.3.1 (previous 2.3.0) by responder, 3 min before the incident" },
+      { "id": "E4", "kind": "log", "service": "checkout", "text": "WARN x41: slow downstream call to payment took <N>ms for order <id>" }
+    ],
+    "hypotheses": [
+      {
+        "title": "Bad deploy of payment 2.3.1",
+        "service": "payment",
+        "category": "bad_deploy",
+        "confidence": 0.86,
+        "evidence": ["E1", "E3"],
+        "reasoning": "Latency on payment rose right after the 2.3.1 deploy."
+      },
+      {
+        "title": "checkout slowed by payment",
+        "service": "checkout",
+        "category": "downstream_symptom",
+        "confidence": 0.3,
+        "evidence": ["E2", "E4"],
+        "reasoning": "checkout logs show slow calls to payment."
+      }
+    ],
+    "usage": { "promptTokens": 812, "completionTokens": 214 },
+    "durationMs": 41250
+  }
+}

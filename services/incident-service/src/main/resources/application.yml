@@ -1,0 +1,73 @@
+server:
+  port: 8080
+  servlet:
+    session:
+      cookie:
+        same-site: strict
+        http-only: true
+
+spring:
+  application:
+    name: incident-service
+  main:
+    banner-mode: off
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:postgres}:5432/rootwise
+    username: ${DB_USER:incident_svc}
+    password: ${DB_PASSWORD:incident_svc}
+    hikari:
+      maximum-pool-size: 5
+      schema: incident
+  flyway:
+    schemas: incident
+    default-schema: incident
+    create-schemas: false
+  data:
+    redis:
+      host: ${REDIS_HOST:redis}
+      port: 6379
+  rabbitmq:
+    host: ${RABBITMQ_HOST:rabbitmq}
+    port: 5672
+    username: ${RABBITMQ_USER:rootwise}
+    password: ${RABBITMQ_PASSWORD:rootwise}
+    publisher-confirm-type: simple
+    connection-timeout: 5s
+  mvc:
+    async:
+      request-timeout: 30m
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  metrics:
+    tags:
+      application: incident-service
+  health:
+    redis:
+      enabled: false
+    rabbit:
+      enabled: false # notifications degrade on their own; don't fail the service health check
+
+rootwise:
+  services: [checkout, payment, inventory]
+  flags:
+    payment: [fallback-gateway]
+  admin-token: ${ADMIN_TOKEN:demo-admin-token}
+  alert-webhook-token: ${ALERT_WEBHOOK_TOKEN:local-alert-token}
+  correlation-window: 10m
+  service-url-template: "http://%s:8080"
+  consumer-name: incident-service-1
+  ui-base-url: ${UI_BASE_URL:http://localhost:8080}
+  reports:
+    cache-ttl: ${REPORT_CACHE_TTL:60s}
+    digest-cron: ${DIGEST_CRON:0 0 8 * * *}
+  users:
+    viewer-password: ${VIEWER_PASSWORD:viewer}
+    responder-password: ${RESPONDER_PASSWORD:responder}
+    ai-service-password: ${AI_SERVICE_PASSWORD:ai-service-secret}

@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HypothesesProposed",
+  "description": "Published by ai-service with the collected evidence and ranked root-cause hypotheses. Every hypothesis cites evidence ids that exist in the evidence list.",
+  "type": "object",
+  "required": ["eventId", "type", "occurredAt", "incidentId", "payload"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "type": { "const": "HypothesesProposed" },
+    "occurredAt": { "type": "string" },
+    "incidentId": { "type": "string", "format": "uuid" },
+    "payload": {
+      "type": "object",
+      "required": ["mode", "evidence", "hypotheses", "usage", "durationMs"],
+      "properties": {
+        "mode": { "enum": ["llm", "heuristic"] },
+        "model": { "type": ["string", "null"] },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "kind", "text"],
+            "properties": {
+              "id": { "type": "string", "pattern": "^E[0-9]+$" },
+              "kind": { "enum": ["metric", "log", "deploy", "knowledge"] },
+              "service": { "type": ["string", "null"] },
+              "text": { "type": "string" }
+            }
+          }
+        },
+        "hypotheses": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "required": ["title", "service", "category", "confidence", "evidence", "reasoning"],
+            "properties": {
+              "title": { "type": "string" },
+              "service": { "type": "string" },
+              "category": { "enum": ["bad_deploy", "resource_exhaustion", "dependency_degradation", "downstream_symptom", "other"] },
+              "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+              "evidence": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^E[0-9]+$" } },
+              "reasoning": { "type": "string" }
+            }
+          }
+        },
+        "usage": {
+          "type": "object",
+          "required": ["promptTokens", "completionTokens"],
+          "properties": {
+            "promptTokens": { "type": "integer" },
+            "completionTokens": { "type": "integer" }
+          }
+        },
+        "durationMs": { "type": "integer" }
+      }
+    }
+  }
+}

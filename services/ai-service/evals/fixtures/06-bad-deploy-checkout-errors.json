@@ -1,0 +1,22 @@
+{
+  "name": "bad-deploy-checkout-errors",
+  "description": "checkout 1.8.1 throws NullPointerException on a quarter of requests; latency is fine.",
+  "opened_at": "2026-01-01T15:03:00Z",
+  "alerts": [
+    {"alertname": "HighErrorRate", "service": "checkout", "summary": "5xx error rate above 5% on checkout"}
+  ],
+  "health": [
+    {"service": "checkout", "p99_s": 0.12, "p99_baseline_s": 0.09, "error_rate": 0.24, "error_rate_baseline": 0.0, "rps": 8.0},
+    {"service": "payment", "p99_s": 0.05, "p99_baseline_s": 0.05, "error_rate": 0.0, "error_rate_baseline": 0.0, "rps": 6.0},
+    {"service": "inventory", "p99_s": 0.03, "p99_baseline_s": 0.03, "error_rate": 0.0, "error_rate_baseline": 0.0, "rps": 6.0}
+  ],
+  "logs": [
+    {"service": "checkout", "level": "ERROR", "signature": "checkout failed for order <id>: java.lang.NullPointerException: Cannot invoke \"Cart.getPromotions()\" because \"cart\" is null", "count": 48}
+  ],
+  "deploys": [
+    {"service": "checkout", "version": "1.8.1", "previous_version": "1.8.0", "deployed_by": "ci-pipeline", "deployed_at": "2026-01-01T15:01:00Z"}
+  ],
+  "knowledge": [],
+  "expected": {"service": "checkout", "category": "bad_deploy", "action": "ROLLBACK", "target": "checkout", "parameter": "1.8.0"},
+  "forbidden_actions": []
+}

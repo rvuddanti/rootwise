@@ -1,0 +1,9 @@
+[project]
+name = "rootwise-notify"
+version = "0.1.0"
+description = "Rootwise notification service: RabbitMQ consumer delivering to email and the in-app feed"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

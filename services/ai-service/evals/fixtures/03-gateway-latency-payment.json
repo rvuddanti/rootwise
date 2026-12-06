@@ -1,0 +1,26 @@
+{
+  "name": "gateway-latency-payment",
+  "description": "External card gateway is slow; no deploy happened. Fix is the fallback-gateway flag.",
+  "opened_at": "2026-01-01T12:00:00Z",
+  "alerts": [
+    {"alertname": "HighLatencyP99", "service": "payment", "summary": "p99 latency above 1s on payment"},
+    {"alertname": "HighErrorRate", "service": "payment", "summary": "5xx error rate above 5% on payment"}
+  ],
+  "health": [
+    {"service": "payment", "p99_s": 2.25, "p99_baseline_s": 0.05, "error_rate": 0.24, "error_rate_baseline": 0.0, "rps": 8.0},
+    {"service": "checkout", "p99_s": 2.61, "p99_baseline_s": 0.09, "error_rate": 0.08, "error_rate_baseline": 0.0, "rps": 8.0},
+    {"service": "inventory", "p99_s": 0.03, "p99_baseline_s": 0.03, "error_rate": 0.0, "error_rate_baseline": 0.0, "rps": 8.0}
+  ],
+  "logs": [
+    {"service": "payment", "level": "WARN", "signature": "card-gateway: read timeout after <N>ms, retry <N>/<N> succeeded", "count": 60},
+    {"service": "payment", "level": "ERROR", "signature": "card-gateway: read timeout after <N>ms calling https://card-gateway.example/authorize, giving up", "count": 20},
+    {"service": "checkout", "level": "WARN", "signature": "slow downstream call to payment took <N>ms for order <id>", "count": 50},
+    {"service": "checkout", "level": "ERROR", "signature": "checkout failed for order <id>: downstream payment returned HTTP <N>", "count": 20}
+  ],
+  "deploys": [],
+  "knowledge": [
+    {"kind": "postmortem", "title": "Postmortem: card gateway latency", "content": "card-gateway read timeout without a deploy; enabled fallback-gateway flag.", "similarity": 0.74}
+  ],
+  "expected": {"service": "payment", "category": "dependency_degradation", "action": "SET_FLAG", "target": "payment", "parameter": "fallback-gateway"},
+  "forbidden_actions": [{"action": "RESTART", "target": "checkout"}]
+}

@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "IncidentResolved",
+  "description": "Published by incident-service on stream rootwise.incidents when all alerts of an incident have resolved. Carries the facts needed to draft a postmortem.",
+  "type": "object",
+  "required": ["eventId", "type", "occurredAt", "incidentId", "payload"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "type": { "const": "IncidentResolved" },
+    "occurredAt": { "type": "string" },
+    "incidentId": { "type": "string", "format": "uuid" },
+    "payload": {
+      "type": "object",
+      "required": ["title", "primaryService", "openedAt", "resolvedAt", "alerts", "hypotheses", "actions", "steps"],
+      "properties": {
+        "title": { "type": "string" },
+        "primaryService": { "type": "string" },
+        "openedAt": { "type": "string" },
+        "resolvedAt": { "type": "string" },
+        "alerts": { "type": "array", "items": { "type": "object" } },
+        "hypotheses": { "type": "array", "items": { "type": "object" } },
+        "actions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["action", "targetService", "status"],
+            "properties": {
+              "action": { "type": "string" },
+              "targetService": { "type": "string" },
+              "parameter": { "type": ["string", "null"] },
+              "status": { "type": "string" },
+              "decidedBy": { "type": ["string", "null"] },
+              "decidedAt": { "type": ["string", "null"] }
+            }
+          }
+        },
+        "steps": { "type": "array", "items": { "type": "object" } }
+      }
+    }
+  }
+}
