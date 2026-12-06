@@ -81,7 +81,25 @@ def test_unknown_citations_are_stripped_and_unsupported_hypotheses_dropped():
 def test_action_outside_candidate_list_is_ignored():
     llm = ScriptedLLM([answer([hyp(["E2"])], action="RESTART inventory")])
     r = LLMReasoner(llm, SERVICES).reason([], EVIDENCE, CANDIDATES)
-    assert r.action is None
+    # The model's free-text action is discarded; the action follows from the diagnosis instead.
+    assert (r.action.id, r.action.action, r.action.target_service) == ("A1", "ROLLBACK", "payment")
+    assert r.rationale.startswith("Rule-based:")
+
+
+def test_right_service_but_wrong_kind_of_action_is_corrected():
+    """Regression (eval: noisy-bad-deploy, bad-deploy-checkout-errors): the model diagnosed a
+    bad deploy correctly, then picked RESTART of the same service. A restart keeps the bad release."""
+    restart = answer([hyp(["E1", "E2"])], action="A2")
+    r = LLMReasoner(ScriptedLLM([restart]), SERVICES).reason([], EVIDENCE, CANDIDATES)
+    assert (r.action.action, r.action.target_service, r.action.parameter) == ("ROLLBACK", "payment", "2.3.0")
+
+
+def test_correct_diagnosis_without_an_action_still_gets_one():
+    """Regression (e2e gateway-latency): a grounded dependency_degradation diagnosis came back with
+    no recommended action, so no proposal was made and the incident waited for nobody."""
+    no_action = answer([hyp(["E2", "E3"], category="dependency_degradation")], action=None)
+    r = LLMReasoner(ScriptedLLM([no_action]), SERVICES).reason([], GATEWAY_EVIDENCE, GATEWAY_CANDIDATES)
+    assert (r.action.action, r.action.target_service, r.action.parameter) == ("SET_FLAG", "payment", "fallback-gateway")
 
 
 def test_unknown_service_is_dropped_and_model_is_reprompted():

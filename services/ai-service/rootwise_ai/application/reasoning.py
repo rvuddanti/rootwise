@@ -265,16 +265,26 @@ def validate(output: _LLMOutput, evidence: list[Evidence], candidates: list[Cand
     # Grounded root causes first, then symptoms, then unsupported root causes.
     ranked.sort(key=lambda t: (t[0], -t[1].confidence))
     hypotheses = [h for _tier, h in ranked[:MAX_HYPOTHESES]]
-    action = _picked(output, candidates)
-    if action is not None and hypotheses:
-        top = hypotheses[0]
-        if top.category == "downstream_symptom":
-            action = None  # acting on a symptom's service does not fix the cause
-        elif action.target_service != top.service:
-            # The action must address the top hypothesis; otherwise use the deterministic
-            # category -> action mapping for it (or propose nothing).
-            action = choose_action(top, candidates)
+    action = settle_action(hypotheses[0] if hypotheses else None, _picked(output, candidates), candidates)
     return hypotheses, action, invalid, dropped
+
+
+def settle_action(top: Hypothesis | None, picked: CandidateAction | None,
+                  candidates: list[CandidateAction]) -> CandidateAction | None:
+    """The action follows from the diagnosis; the model's pick is kept only if it agrees.
+
+    The model's value is the diagnosis (which service, which failure mode). What to do about a
+    diagnosis is policy: bad_deploy -> ROLLBACK, resource_exhaustion -> RESTART,
+    dependency_degradation -> SET_FLAG, on the diagnosed service. Small models name the right
+    cause and then pick a plausible but wrong action (RESTART for a bad deploy), or none at all.
+    """
+    if top is None or top.category == "downstream_symptom":
+        return None  # acting on a symptom's service does not fix the cause
+    expected = choose_action(top, candidates)
+    if expected is not None:
+        return expected
+    # No mapping for this category ("other"): keep the model's pick only if it targets the top service.
+    return picked if picked is not None and picked.target_service == top.service else None
 
 
 class LLMReasoner:
