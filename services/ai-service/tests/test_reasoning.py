@@ -238,6 +238,26 @@ def test_rationale_is_replaced_when_the_action_is_overridden():
     assert r.rationale.startswith("Rule-based: Restart inventory") and "checkout" not in r.rationale.lower()
 
 
+def test_versions_not_in_the_cited_evidence_are_scrubbed():
+    """Regression (e2e bad-deploy): right diagnosis and action, but the title said
+    'payment 2.1.0 deployment', a release from a past postmortem; 2.3.1 was deployed."""
+    evidence = EVIDENCE + [Evidence("E3", "knowledge", None, "Past postmortem: payment 2.1.0 release added latency")]
+    wrong = answer([hyp(["E1", "E2", "E3"]) | {
+        "title": "payment 2.1.0 deployment caused the anomaly",
+        "reasoning": "Latency rose after 2.1.0. Rolling back to 2.3.0 restores 2.3.0 behaviour; p99 1.52s, 9.7% errors."}])
+    r = LLMReasoner(ScriptedLLM([wrong]), SERVICES).reason([], evidence, CANDIDATES)
+    h = r.hypotheses[0]
+    assert h.title == "Bad deploy of payment 2.3.1"  # rebuilt from the cited deploy evidence
+    assert "2.1.0" not in h.reasoning and "[unverified version]" in h.reasoning
+    assert "2.3.0" in h.reasoning and "1.52s" in h.reasoning and "9.7%" in h.reasoning  # grounded and non-version numbers stay
+
+
+def test_grounded_version_in_title_is_kept():
+    ok = answer([hyp(["E1", "E2"]) | {"title": "Bad deploy of payment 2.3.1."}])
+    r = LLMReasoner(ScriptedLLM([ok]), SERVICES).reason([], EVIDENCE, CANDIDATES)
+    assert r.hypotheses[0].title == "Bad deploy of payment 2.3.1."
+
+
 def test_identifier_style_titles_are_tidied():
     snake = answer([hyp(["E1", "E2"]) | {"title": "payment_bad_deploy"}])
     r = LLMReasoner(ScriptedLLM([snake]), SERVICES).reason([], EVIDENCE, CANDIDATES)

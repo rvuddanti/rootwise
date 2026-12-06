@@ -219,12 +219,49 @@ def support_tier(category: str, service: str, cites: tuple[str, ...] | list[str]
     return GROUNDED
 
 
+# x.y.z release numbers only, so latencies and percentages ("1.52s", "9.7%") are left alone.
+VERSION = re.compile(r"(?<![\w.])v?(\d+\.\d+\.\d+)(?!\w|\.\d)")
+
+
+def scrub_versions(text: str, cited: list[Evidence]) -> tuple[str, bool]:
+    """Replaces release versions that none of the cited evidence mentions.
+
+    A small model diagnoses a bad deploy correctly but writes "2.1.0", a release it read in
+    a past postmortem, instead of the one actually deployed. A responder acting on that would
+    roll back to or from the wrong version. Versions must come from metric/log/deploy evidence.
+    """
+    grounded = " ".join(e.text for e in cited if e.kind != "knowledge")
+    changed = False
+
+    def repl(m: re.Match) -> str:
+        nonlocal changed
+        if m.group(1) in grounded:
+            return m.group(0)
+        changed = True
+        return "[unverified version]"
+
+    return VERSION.sub(repl, text), changed
+
+
 def _tidy_title(title: str, service: str) -> str:
     title = title.strip()[:200]
     if title and " " not in title and "_" in title:  # small models sometimes emit identifiers
         title = title.replace("_", " ")
         title = title[0].upper() + title[1:]
     return title or f"Issue in {service}"
+
+
+_DEPLOYED = re.compile(r"deployed (\S+)")
+
+
+def _fallback_title(category: str, service: str, cited: list[Evidence]) -> str:
+    if category == "bad_deploy":
+        version = next((m.group(1) for e in cited if e.kind == "deploy" and e.service == service
+                        for m in [_DEPLOYED.search(e.text)] if m), None)
+        return f"Bad deploy of {service} {version}" if version else f"Bad deploy of {service}"
+    label = {"resource_exhaustion": "Resource exhaustion in", "dependency_degradation": "Dependency degradation in",
+             "downstream_symptom": "Downstream symptom in"}.get(category, "Issue in")
+    return f"{label} {service}"
 
 
 def _picked(output: _LLMOutput, candidates: list[CandidateAction]) -> CandidateAction | None:
@@ -254,13 +291,19 @@ def validate(output: _LLMOutput, evidence: list[Evidence], candidates: list[Cand
         tier = support_tier(category, service, good, evidence)
         if tier == UNGROUNDED:
             confidence = min(confidence, UNGROUNDED_MAX_CONFIDENCE)
+        by_id = {e.id: e for e in evidence}
+        cited = [by_id[c] for c in good]
+        title, title_scrubbed = scrub_versions(_tidy_title(h.title, service), cited)
+        if title_scrubbed:  # a title is read at a glance: rebuild it rather than show a placeholder
+            title = _fallback_title(category, service, cited)
+        reasoning, _ = scrub_versions(h.reasoning.strip()[:1000], cited)
         ranked.append((tier, Hypothesis(
-            title=_tidy_title(h.title, service),
+            title=title,
             service=service,
             category=category,
             confidence=confidence,
             evidence=tuple(good),
-            reasoning=h.reasoning.strip()[:1000],
+            reasoning=reasoning,
         )))
     # Grounded root causes first, then symptoms, then unsupported root causes.
     ranked.sort(key=lambda t: (t[0], -t[1].confidence))
