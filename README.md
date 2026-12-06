@@ -50,14 +50,33 @@ commercial licenses. The LLM is an open-weight model (Qwen2.5, Apache 2.0) serve
 **Boundary rule:** Java owns all state and side effects. Python only reasons and
 *proposes*. See [docs/architecture.md](docs/architecture.md) and the [ADRs](docs/adr).
 
-## Run it (WSL2 + Docker)
+## Build, run and shut down
+
+**Prerequisites:** Docker with Compose v2 (on Windows: Docker Engine inside WSL2 Ubuntu), about 7 GB of RAM for
+Docker and 15 GB of disk. Nothing else: Java, Gradle, Node and Python all run inside the build containers.
+Works with the classic Docker builder; buildx is not required. On WSL, keep a WSL terminal open while the
+stack runs (see [Keep WSL running](#keep-wsl-running)).
 
 ```bash
-git clone <your-repo-url> rootwise && cd rootwise
-scripts/up.sh                 # builds images, starts 16 containers, pulls the model once (~2.3 GB)
+git clone https://github.com/rvuddanti/rootwise.git && cd rootwise
 ```
 
-Open http://localhost:8080 and sign in as `responder / responder` (or `viewer / viewer` for read-only).
+### Build / compile
+| Command | What it does |
+|---|---|
+| `scripts/build.sh` | Compiles and packages every service into images: Java via Gradle, Python, React via Vite |
+| `scripts/test.sh` | All tests: Java unit, security and contract; Python unit and contract; rule-based eval gate; UI typecheck and build |
+| `scripts/test.sh java` · `python` · `ui` | One group only |
+
+### Run
+| Command | What it does |
+|---|---|
+| `scripts/up.sh` | Builds, then starts all 16 containers. The first run downloads the LLM (~2.3 GB) once |
+| `scripts/up.sh --with-grafana` | Same, plus Grafana dashboards |
+| `docker compose ps` | Status of every container |
+| `docker compose logs -f ai-service` | Follow one service's logs (or `incident-service`, `notification-service`, ...) |
+
+The UI is ready about a minute after `up.sh`. Sign in as `responder / responder`, or `viewer / viewer` for read-only.
 
 | URL | What |
 |---|---|
@@ -65,7 +84,10 @@ Open http://localhost:8080 and sign in as `responder / responder` (or `viewer / 
 | http://localhost:8025 | Mailpit: the on-call inbox (email notifications and the daily digest) |
 | http://localhost:15672 | RabbitMQ management (`rootwise / rootwise`): exchange `rootwise.notifications`, queues `notify.*` |
 | http://localhost:9090 | Prometheus |
+| http://localhost:3000 | Grafana (only with `--with-grafana`) |
+| http://localhost:8081 | incident-service API, direct (the UI proxies `/api` through nginx) |
 
+### Demo: break something
 ```bash
 scripts/chaos.sh bad-deploy        # payment 2.3.1 adds ~1.3 s latency
 scripts/chaos.sh pool-leak         # inventory exhausts its DB connection pool
@@ -76,15 +98,29 @@ scripts/chaos.sh reset             # back to baseline
 
 About 45 s after a fault, the alert fires and the incident appears in the UI. The agent's
 steps stream in live, then hypotheses with cited evidence, then a proposal to approve.
+An analysis takes 1–3 minutes on a laptop CPU.
 
-| Script | What it does |
+### Check it
+| Command | What it does |
 |---|---|
-| `scripts/test.sh` | All unit, contract and security tests plus the eval gate, in containers |
-| `scripts/e2e.sh [scenario]` | Full loop against the running stack: fault → incident → AI → approve → resolved → postmortem |
-| `scripts/eval.sh` | Offline eval, LLM vs rule-based, on replayed incidents → `docs/eval-report.md` |
-| `scripts/seed.sh [--incidents N] [--days D] [--docs M]` | Seed history for load testing (default 5,000 incidents over 90 days, 2,000 vector docs); `--purge` removes it |
-| `scripts/up.sh --with-grafana` | Adds Grafana at http://localhost:3000 |
-| `scripts/down.sh [--wipe]` | Stop (and optionally delete data) |
+| `scripts/e2e.sh [bad-deploy\|pool-leak\|gateway-latency]` | Full loop against the running stack: fault → incident → AI → approval → recovery → postmortem, plus RBAC and notification checks (feed, emails, 401 without credentials) |
+| `scripts/eval.sh` | Offline eval, LLM vs rule-based, on 8 replayed incidents → `docs/eval-report.md` (~10 min) |
+| `scripts/seed.sh [--incidents N] [--days D] [--docs M]` | Seed history for reports and load tests (default 5,000 incidents over 90 days, 2,000 vector docs) |
+| `scripts/seed.sh --purge` | Remove the seeded history |
+
+### Shut down
+| Command | What it does |
+|---|---|
+| `scripts/down.sh` | Stops and removes the containers. **Data is kept** (database, model, queues) |
+| `scripts/down.sh --wipe` | Also deletes the data volumes. The downloaded model is kept, so the next start does not download it again |
+
+### After changing code
+```bash
+scripts/build.sh && docker compose up -d --no-build      # rebuild everything; only changed containers restart
+# or a single service, e.g. the AI service:
+docker build --target runtime -f services/ai-service/Dockerfile -t rootwise/ai-service:local . \
+  && docker compose up -d --no-build ai-service
+```
 
 ### Reports and notifications (Redis + RabbitMQ)
 **Reports** (`#/reports`): MTTR p50/p90, time to AI proposal and to human decision, approval and
